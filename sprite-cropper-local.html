@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cắt ảnh sprite sheet</title>
+<style>
+  :root{
+    --bg:#f3f1f6; --panel:#ffffff; --ink:#26202e; --muted:#6f6679;
+    --line:#ddd8e4; --accent:#c2306b; --accent-ink:#fff; --grid:#c2306b;
+    --check:#e9e6ee; --check2:#f7f6fa;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#17131c; --panel:#221c29; --ink:#f0ecf5; --muted:#a79fb3;
+      --line:#3a3244; --accent:#ee5f98; --accent-ink:#1a0f16; --grid:#ff7fb2;
+      --check:#2c2534; --check2:#262030;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Be Vietnam Pro","Segoe UI",system-ui,sans-serif;line-height:1.5}
+  main{max-width:960px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:16px}
+  h1{font-size:1.5rem;margin:0}
+  p.sub{margin:4px 0 0;color:var(--muted)}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+  label.field{display:grid;gap:4px;font-size:.875rem;color:var(--muted)}
+  select,input[type=text]{padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+  input[type=text]{width:120px}
+  input[type=number]{width:92px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;
+    background:var(--bg);color:var(--ink);font:inherit}
+  input:focus-visible,select:focus-visible,button:focus-visible,.file:focus-within,.frame:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .btn{padding:10px 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);
+    color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+  .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .file input{position:absolute;opacity:0;width:1px;height:1px}
+  .file{position:relative;display:inline-block}
+  .check{display:flex;gap:8px;align-items:center;font-size:.9rem;padding-bottom:10px}
+  .info{margin-top:12px;font-size:.875rem;color:var(--muted)}
+  .note{margin-top:6px;font-size:.875rem;color:var(--accent);font-weight:600;min-height:1.3em}
+  details{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+  summary{cursor:pointer;font-weight:600;font-size:.95rem}
+  .hint{margin:8px 0 0;font-size:.8rem;color:var(--muted)}
+
+  /* Khung xem trước: luôn là hình vuông, ảnh nằm giữa */
+  .stage{width:100%;max-width:640px;margin:0 auto;aspect-ratio:1/1;display:grid;place-items:center;
+    border-radius:12px;border:1px dashed var(--line);
+    background:conic-gradient(var(--check) 25%,var(--check2) 0 50%,var(--check) 0 75%,var(--check2) 0) 0 0/20px 20px}
+  .stage .empty{color:var(--muted);padding:24px;text-align:center}
+  .imgwrap{position:relative;line-height:0;user-select:none;-webkit-user-select:none}
+  .imgwrap img{display:block;width:100%;height:100%;pointer-events:none}
+  .dim{position:absolute;inset:0;background:rgba(0,0,0,.45);pointer-events:none}
+
+  /* Khung lưới có thể kéo / đổi kích thước */
+  .frame{position:absolute;border:2px solid var(--accent);cursor:move;touch-action:none}
+  .cells{position:absolute;inset:0;display:grid;pointer-events:none}
+  .cells div{border:1px solid var(--grid);box-shadow:inset 0 0 0 1px rgba(255,255,255,.5);margin:-.5px;position:relative}
+  .cells span{position:absolute;top:2px;left:3px;font-size:10px;line-height:1;padding:2px 3px;
+    background:var(--grid);color:#fff;border-radius:3px}
+  .hd{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;background:var(--accent);
+    border:2px solid #fff;border-radius:50%;touch-action:none}
+  .hd.tl{left:0;top:0;cursor:nwse-resize}   .hd.tr{left:100%;top:0;cursor:nesw-resize}
+  .hd.bl{left:0;top:100%;cursor:nesw-resize} .hd.br{left:100%;top:100%;cursor:nwse-resize}
+  .hd.t{left:50%;top:0;cursor:ns-resize}     .hd.b{left:50%;top:100%;cursor:ns-resize}
+  .hd.l{left:0;top:50%;cursor:ew-resize}     .hd.r{left:100%;top:50%;cursor:ew-resize}
+
+  progress{width:100%;height:8px;margin-top:12px}
+  .hidden{display:none!important}
+  input[type=color]{width:52px;height:40px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer}
+  input[type=range]{width:150px;height:40px;accent-color:var(--accent)}
+  .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-top:12px}
+  .gallery a{display:block;border:1px solid var(--line);border-radius:8px;overflow:hidden;
+    background:conic-gradient(var(--check) 25%,var(--check2) 0 50%,var(--check) 0 75%,var(--check2) 0) 0 0/12px 12px}
+  .gallery img{display:block;width:100%;height:auto}
+  .gallery small{display:block;padding:3px 6px;font-size:11px;color:var(--muted);background:var(--panel)}
+
+  /* Tab & chế độ ghép ảnh */
+  .tabs{display:flex;gap:8px}
+  .tabs .btn[aria-selected=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  .view{display:grid;gap:16px}
+  .mlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+  .mitem{position:relative;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:6px;display:grid;gap:4px;cursor:grab}
+  .mitem.over{outline:2px dashed var(--accent)}
+  .mitem .th{aspect-ratio:1/1;display:grid;place-items:center;border-radius:6px;overflow:hidden;
+    background:conic-gradient(var(--check) 25%,var(--check2) 0 50%,var(--check) 0 75%,var(--check2) 0) 0 0/12px 12px}
+  .mitem .th img{max-width:100%;max-height:100%;object-fit:contain;pointer-events:none}
+  .mitem small{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mitem .num{position:absolute;top:10px;left:10px;background:var(--accent);color:var(--accent-ink);
+    font-size:11px;font-weight:700;padding:1px 6px;border-radius:999px}
+  .mitem .bar{display:flex;gap:4px}
+  .mitem .bar button{flex:1;padding:5px 0;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);cursor:pointer;font:inherit}
+  .mstage{overflow:auto;max-height:70vh;border:1px dashed var(--line);border-radius:12px;
+    background:conic-gradient(var(--check) 25%,var(--check2) 0 50%,var(--check) 0 75%,var(--check2) 0) 0 0/20px 20px}
+  .mstage canvas{display:block;max-width:100%;height:auto;margin:0 auto}
+  .mresult img{display:block;max-width:100%;height:auto;margin-top:12px;border:1px solid var(--line);border-radius:8px;
+    background:conic-gradient(var(--check) 25%,var(--check2) 0 50%,var(--check) 0 75%,var(--check2) 0) 0 0/16px 16px}
+  .empty-m{color:var(--muted);text-align:center;padding:16px}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Cắt ảnh sprite sheet</h1>
+    <p class="sub">Cắt sprite sheet thành các ô nhỏ, hoặc ghép nhiều ảnh rời thành một sprite sheet.</p>
+  </header>
+  <nav class="tabs" role="tablist">
+    <button class="btn" role="tab" id="tabCut" aria-selected="true">Cắt ảnh</button>
+    <button class="btn" role="tab" id="tabMerge" aria-selected="false">Ghép ảnh</button>
+  </nav>
+  <div class="view" id="cutView">
+
+  <section class="panel">
+    <div class="controls">
+      <label class="file btn primary">
+        Tải ảnh lên
+        <input type="file" id="file" accept="image/*">
+      </label>
+      <label class="field">Số cột
+        <input type="number" id="cols" min="1" max="100" value="4">
+      </label>
+      <label class="field">Số hàng
+        <input type="number" id="rows" min="1" max="100" value="2">
+      </label>
+      <button class="btn" id="auto" disabled>Tự nhận diện</button>
+      <label class="check"><input type="checkbox" id="zip" checked> Gom thành một file ZIP</label>
+      <button class="btn primary" id="go" disabled>Cắt và tải về</button>
+    </div>
+
+    <details open>
+      <summary>Chỉnh chuyên sâu vị trí khung lưới</summary>
+      <div class="controls" style="margin-top:10px">
+        <label class="field">X (px)<input type="number" id="rx" value="0"></label>
+        <label class="field">Y (px)<input type="number" id="ry" value="0"></label>
+        <label class="field">Rộng (px)<input type="number" id="rw" value="0"></label>
+        <label class="field">Cao (px)<input type="number" id="rh" value="0"></label>
+        <button class="btn" id="snap" disabled>Căn ô nguyên pixel</button>
+        <button class="btn" id="reset" disabled>Toàn bộ ảnh</button>
+      </div>
+      <p class="hint">Kéo khung trên ảnh để di chuyển, kéo các chấm ở góc/cạnh để đổi kích thước. Chọn khung rồi dùng phím mũi tên để dịch 1px (giữ Shift: 10px).</p>
+      <div class="controls" style="margin-top:14px">
+        <label class="field">Thứ tự đánh số
+          <select id="order">
+            <option value="row">Theo hàng ngang (trái → phải, rồi xuống dòng)</option>
+            <option value="col">Theo cột dọc (trên → dưới, rồi sang phải)</option>
+          </select>
+        </label>
+        <label class="field">Kiểu tên file
+          <select id="naming">
+            <option value="seq">Số thứ tự (crop_01, crop_02…)</option>
+            <option value="rc">Cột_hàng (crop_1_1, crop_2_1…)</option>
+          </select>
+        </label>
+        <label class="field">Tiền tố<input type="text" id="prefix" value="crop_"></label>
+        <label class="field">Bắt đầu từ<input type="number" id="startnum" value="1" min="0"></label>
+      </div>
+      <p class="hint" id="namePreview"></p>
+    </details>
+
+    <details open>
+      <summary>Xuất ảnh: kích thước và định dạng</summary>
+      <div class="controls" style="margin-top:10px">
+        <label class="field">Định dạng
+          <select id="fmt">
+            <option value="png">PNG (giữ nền trong suốt)</option>
+            <option value="jpg">JPG (nhẹ, không trong suốt)</option>
+            <option value="webp">WebP (rất nhẹ, giữ trong suốt)</option>
+          </select>
+        </label>
+        <label class="field hidden" id="qWrap">Chất lượng: <b id="qVal">90</b>%
+          <input type="range" id="qual" min="10" max="100" value="90">
+        </label>
+        <label class="field hidden" id="bgWrap">Màu nền thay trong suốt
+          <input type="color" id="bgcol" value="#ffffff">
+        </label>
+      </div>
+      <div class="controls" style="margin-top:12px">
+        <label class="field">Thu nhỏ / đổi cỡ mỗi ô
+          <select id="rsz">
+            <option value="none">Giữ nguyên kích thước</option>
+            <option value="pct">Theo phần trăm</option>
+            <option value="max">Cạnh lớn nhất tối đa</option>
+            <option value="w">Theo chiều rộng</option>
+            <option value="h">Theo chiều cao</option>
+          </select>
+        </label>
+        <label class="field hidden" id="rszWrap"><span id="rszUnit">%</span>
+          <input type="number" id="rszVal" min="1" max="10000" value="50">
+        </label>
+        <label class="check"><input type="checkbox" id="pix"> Giữ nét pixel (không làm mịn)</label>
+      </div>
+      <p class="hint" id="outPreview"></p>
+    </details>
+
+    <div class="info" id="info">Chưa có ảnh nào.</div>
+    <div class="note" id="note"></div>
+    <progress id="prog" class="hidden" value="0" max="1"></progress>
+  </section>
+
+  <section class="panel">
+    <div class="stage" id="stage">
+      <div class="empty" id="empty">Ảnh và lưới cắt sẽ hiện ở đây.</div>
+      <div class="imgwrap hidden" id="wrap">
+        <img id="img" alt="Ảnh gốc">
+        <div class="dim" id="dim"></div>
+        <div class="frame" id="frame" tabindex="0" aria-label="Khung lưới cắt">
+          <div class="cells" id="cells"></div>
+          <i class="hd tl" data-h="tl"></i><i class="hd t" data-h="t"></i><i class="hd tr" data-h="tr"></i>
+          <i class="hd l" data-h="l"></i><i class="hd r" data-h="r"></i>
+          <i class="hd bl" data-h="bl"></i><i class="hd b" data-h="b"></i><i class="hd br" data-h="br"></i>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel hidden" id="results">
+    <div class="controls">
+      <button class="btn primary" id="share">Lưu vào Ảnh / Chia sẻ</button>
+      <button class="btn" id="dlzip">Tải file ZIP</button>
+    </div>
+    <p class="info">Trên điện thoại: nhấn giữ vào từng ảnh để lưu, hoặc bấm "Lưu vào Ảnh / Chia sẻ" để lưu tất cả một lượt.</p>
+    <div class="gallery" id="gallery"></div>
+  </section>
+  </div>
+
+  <div class="view hidden" id="mergeView">
+    <section class="panel">
+      <div class="controls">
+        <label class="file btn primary">
+          Thêm nhiều ảnh
+          <input type="file" id="mFiles" accept="image/*" multiple>
+        </label>
+        <button class="btn" id="mSort" disabled>Sắp xếp theo tên</button>
+        <button class="btn" id="mClear" disabled>Xoá hết</button>
+      </div>
+
+      <div class="controls" style="margin-top:14px">
+        <label class="field">Kiểu ghép
+          <select id="mLayout">
+            <option value="h">Ghép ngang (1 hàng)</option>
+            <option value="v">Ghép dọc (1 cột)</option>
+            <option value="grid">Dạng lưới (tự chọn số cột)</option>
+          </select>
+        </label>
+        <label class="field hidden" id="mColsWrap">Số cột
+          <input type="number" id="mCols" min="1" max="100" value="4">
+        </label>
+        <label class="field">Khoảng cách (px)
+          <input type="number" id="mGap" min="0" value="0">
+        </label>
+        <label class="field">Lề ngoài (px)
+          <input type="number" id="mPad" min="0" value="0">
+        </label>
+      </div>
+
+      <div class="controls" style="margin-top:12px">
+        <label class="field">Kích thước mỗi ô
+          <select id="mCell">
+            <option value="max">Vừa ảnh lớn nhất (giữ nguyên cỡ ảnh)</option>
+            <option value="fit">Cố định, ảnh co/giãn vừa ô (giữ tỷ lệ)</option>
+            <option value="stretch">Cố định, kéo giãn kín ô</option>
+          </select>
+        </label>
+        <label class="field hidden" id="mFixedWrap">Rộng ô (px)
+          <input type="number" id="mCW" min="1" value="128">
+        </label>
+        <label class="field hidden" id="mFixedWrap2">Cao ô (px)
+          <input type="number" id="mCH" min="1" value="128">
+        </label>
+        <label class="field">Căn ảnh trong ô
+          <select id="mAlign">
+            <option value="center">Giữa</option>
+            <option value="tl">Góc trên-trái</option>
+            <option value="bc">Sát đáy, căn giữa ngang</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="mPix"> Giữ nét pixel (không làm mịn)</label>
+      </div>
+
+      <div class="controls" style="margin-top:12px">
+        <label class="field">Nền
+          <select id="mBg">
+            <option value="transparent">Trong suốt</option>
+            <option value="color">Một màu</option>
+          </select>
+        </label>
+        <label class="field hidden" id="mBgColWrap">Màu nền
+          <input type="color" id="mBgCol" value="#ffffff">
+        </label>
+        <label class="field">Định dạng
+          <select id="mFmt">
+            <option value="png">PNG (giữ nền trong suốt)</option>
+            <option value="jpg">JPG (nhẹ, không trong suốt)</option>
+            <option value="webp">WebP (rất nhẹ, giữ trong suốt)</option>
+          </select>
+        </label>
+        <label class="field hidden" id="mQualWrap">Chất lượng: <b id="mQVal">90</b>%
+          <input type="range" id="mQual" min="10" max="100" value="90">
+        </label>
+        <button class="btn primary" id="mGo" disabled>Ghép và tải về</button>
+      </div>
+
+      <div class="info" id="mInfo">Chưa có ảnh nào. Hãy thêm nhiều ảnh để ghép.</div>
+      <div class="note" id="mNote"></div>
+    </section>
+
+    <section class="panel">
+      <p class="hint" style="margin:0 0 10px">Thứ tự ảnh = thứ tự ghép. Kéo thả ô ảnh để đổi chỗ (máy tính), hoặc dùng nút ‹ › (điện thoại).</p>
+      <div class="mlist" id="mList"><div class="empty-m">Danh sách ảnh sẽ hiện ở đây.</div></div>
+    </section>
+
+    <section class="panel">
+      <div class="mstage"><canvas id="mCanvas" width="1" height="1"></canvas></div>
+    </section>
+
+    <section class="panel mresult hidden" id="mResult">
+      <div class="controls">
+        <button class="btn primary" id="mDl">Tải ảnh ghép về</button>
+        <button class="btn" id="mShare">Lưu vào Ảnh / Chia sẻ</button>
+      </div>
+      <img id="mResImg" alt="Ảnh sprite sheet đã ghép">
+    </section>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const fileIn=$('file'), colsIn=$('cols'), rowsIn=$('rows'), zipChk=$('zip'), goBtn=$('go'), autoBtn=$('auto'),
+      snapBtn=$('snap'), resetBtn=$('reset'), info=$('info'), note=$('note'), prog=$('prog'),
+      stage=$('stage'), wrap=$('wrap'), img=$('img'), empty=$('empty'), frame=$('frame'), cells=$('cells'), dim=$('dim');
+const rIn = {x:$('rx'), y:$('ry'), w:$('rw'), h:$('rh')};
+
+let image = null, baseName = 'crop', region = {x:0,y:0,w:0,h:0};
+const clampInt = el => Math.max(1, Math.min(100, parseInt(el.value) || 1));
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+
+/* ---------- Tải ảnh ---------- */
+fileIn.addEventListener('change', () => {
+  const f = fileIn.files[0];
+  if (!f) return;
+  baseName = f.name.replace(/\.[^.]+$/, '') || 'crop';
+  const rd = new FileReader();
+  rd.onerror = () => { info.textContent = 'Không đọc được file này. Hãy chọn file ảnh (PNG, JPG, WebP...).'; };
+  rd.onload = () => {
+    const im = new Image();
+    im.onload = () => {
+      image = im;
+      img.src = rd.result;
+      empty.classList.add('hidden');
+      wrap.classList.remove('hidden');
+      region = {x:0, y:0, w:im.naturalWidth, h:im.naturalHeight};
+      [goBtn, autoBtn, snapBtn, resetBtn].forEach(b => b.disabled = false);
+      note.textContent = '';
+      layout(); drawGrid();
+    };
+    im.onerror = () => { info.textContent = 'Không đọc được file này. Hãy chọn file ảnh (PNG, JPG, WebP...).'; };
+    im.src = rd.result;
+  };
+  rd.readAsDataURL(f);
+});
+
+/* ---------- Bố cục: khung vuông theo cạnh lớn nhất ---------- */
+function layout(){
+  if (!image) return;
+  const box = stage.clientWidth;
+  const m = Math.max(image.naturalWidth, image.naturalHeight);
+  wrap.style.width  = (box * image.naturalWidth  / m) + 'px';
+  wrap.style.height = (box * image.naturalHeight / m) + 'px';
+  updateFrame();
+}
+
+function drawGrid(){
+  if (!image) return;
+  const c = clampInt(colsIn), r = clampInt(rowsIn);
+  cells.style.gridTemplateColumns = `repeat(${c},1fr)`;
+  cells.style.gridTemplateRows = `repeat(${r},1fr)`;
+  cells.innerHTML = '';
+  for (let y=0; y<r; y++) for (let x=0; x<c; x++){
+    const d = document.createElement('div');
+    if (c*r <= 100) { const s=document.createElement('span'); s.textContent = `${x+1},${y+1}`; d.appendChild(s); }
+    cells.appendChild(d);
+  }
+  setRegion({});
+}
+
+function setRegion(p){
+  if (!image) return;
+  const W = image.naturalWidth, H = image.naturalHeight, c = clampInt(colsIn), r = clampInt(rowsIn);
+  let {x,y,w,h} = Object.assign({}, region, p);
+  w = clamp(Math.round(w), Math.min(c,W), W);
+  h = clamp(Math.round(h), Math.min(r,H), H);
+  x = clamp(Math.round(x), 0, W - w);
+  y = clamp(Math.round(y), 0, H - h);
+  region = {x,y,w,h};
+  updateFrame();
+}
+
+function updateFrame(){
+  if (!image) return;
+  const W = image.naturalWidth, H = image.naturalHeight, c = clampInt(colsIn), r = clampInt(rowsIn);
+  const l = region.x/W*100, t = region.y/H*100, w = region.w/W*100, h = region.h/H*100, rt = l+w, b = t+h;
+  Object.assign(frame.style, {left:l+'%', top:t+'%', width:w+'%', height:h+'%'});
+  dim.style.clipPath = `polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,${l}% ${t}%,${l}% ${b}%,${rt}% ${b}%,${rt}% ${t}%,${l}% ${t}%)`;
+  for (const k in rIn) if (document.activeElement !== rIn[k]) rIn[k].value = region[k];
+  if (typeof updateOutInfo === 'function') updateOutInfo();
+  info.textContent = `Ảnh gốc ${W}×${H}px · vùng cắt ${region.w}×${region.h}px tại (${region.x}, ${region.y}) · ${c*r} ô, mỗi ô ≈ ${(region.w/c).toFixed(1)}×${(region.h/r).toFixed(1)}px`;
+}
+
+colsIn.addEventListener('input', drawGrid);
+rowsIn.addEventListener('input', drawGrid);
+window.addEventListener('resize', layout);
+
+for (const k in rIn){
+  rIn[k].addEventListener('input', () => setRegion({[k]: parseInt(rIn[k].value) || 0}));
+  rIn[k].addEventListener('change', () => { rIn[k].value = region[k]; });
+}
+snapBtn.addEventListener('click', () => {
+  const c = clampInt(colsIn), r = clampInt(rowsIn);
+  setRegion({w: Math.max(1,Math.round(region.w/c))*c, h: Math.max(1,Math.round(region.h/r))*r});
+  note.textContent = 'Đã căn để mỗi ô có kích thước nguyên pixel.';
+});
+resetBtn.addEventListener('click', () => {
+  setRegion({x:0, y:0, w:image.naturalWidth, h:image.naturalHeight});
+  note.textContent = 'Đã đặt khung về toàn bộ ảnh.';
+});
+
+/* ---------- Kéo / đổi kích thước khung ---------- */
+let mode = null, start = null;
+frame.addEventListener('pointerdown', e => {
+  if (!image) return;
+  mode = e.target.dataset.h || 'move';
+  start = {px:e.clientX, py:e.clientY, ...region};
+  frame.setPointerCapture(e.pointerId);
+  frame.focus({preventScroll:true});
+  e.preventDefault();
+});
+frame.addEventListener('pointermove', e => {
+  if (!mode) return;
+  const s = wrap.clientWidth / image.naturalWidth;
+  const dx = (e.clientX - start.px) / s, dy = (e.clientY - start.py) / s;
+  const W = image.naturalWidth, H = image.naturalHeight, minW = clampInt(colsIn), minH = clampInt(rowsIn);
+  if (mode === 'move') { setRegion({x:start.x+dx, y:start.y+dy}); return; }
+  let x1 = start.x, y1 = start.y, x2 = start.x + start.w, y2 = start.y + start.h;
+  if (mode.includes('l')) x1 = clamp(start.x + dx, 0, x2 - minW);
+  if (mode.includes('r')) x2 = clamp(x2 + dx, x1 + minW, W);
+  if (mode.includes('t')) y1 = clamp(start.y + dy, 0, y2 - minH);
+  if (mode.includes('b')) y2 = clamp(y2 + dy, y1 + minH, H);
+  setRegion({x:x1, y:y1, w:x2-x1, h:y2-y1});
+});
+['pointerup','pointercancel'].forEach(ev => frame.addEventListener(ev, () => { mode = null; }));
+frame.addEventListener('keydown', e => {
+  const step = e.shiftKey ? 10 : 1;
+  const d = {ArrowLeft:[-step,0], ArrowRight:[step,0], ArrowUp:[0,-step], ArrowDown:[0,step]}[e.key];
+  if (!d) return;
+  e.preventDefault();
+  setRegion({x:region.x + d[0], y:region.y + d[1]});
+});
+
+/* ---------- Tự nhận diện ---------- */
+function countSegments(p, a, b, thr, minGap){
+  let segs = 0, inSeg = false, gap = 0, len = 0;
+  for (let i=a; i<=b; i++){
+    if (p[i] > thr){ if (!inSeg){ inSeg = true; len = 0; } len++; gap = 0; }
+    else { gap++; if (inSeg && gap >= minGap){ if (len >= minGap*2) segs++; inSeg = false; } }
+  }
+  if (inSeg && len >= minGap*2) segs++;
+  return segs;
+}
+// Không có khe trống rõ ràng: tìm số phần chia đều mà các đường chia rơi vào chỗ ít nội dung nhất
+function bestDivisions(p, a, b, maxN){
+  const len = b - a + 1; let mean = 0;
+  for (let i=a; i<=b; i++) mean += p[i];
+  mean /= len; if (mean === 0) return 1;
+  const sc = [];
+  for (let n=2; n<=maxN; n++){
+    let sum = 0;
+    for (let k=1; k<n; k++){
+      const c = a + Math.round(k*len/n); let m = Infinity;
+      for (let j=-2; j<=2; j++) m = Math.min(m, p[clamp(c+j, a, b)]);
+      sum += m;
+    }
+    sc.push([n, (sum/(n-1))/mean]);
+  }
+  const best = Math.min(...sc.map(s => s[1]));
+  let pick = 1;
+  for (const [n,s] of sc) if (s <= best*1.3 + 0.03 && s < 0.5) pick = n;
+  return pick;
+}
+
+autoBtn.addEventListener('click', () => {
+  if (!image) return;
+  const W = image.naturalWidth, H = image.naturalHeight;
+  const k = Math.min(1, 2048 / Math.max(W,H));
+  const w = Math.max(1, Math.round(W*k)), h = Math.max(1, Math.round(H*k));
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const cx = cv.getContext('2d', {willReadFrequently:true});
+  cx.drawImage(image, 0, 0, w, h);
+  const d = cx.getImageData(0, 0, w, h).data;
+
+  // Xác định nền: trong suốt, hoặc màu của 4 góc
+  const corners = [0, w-1, (h-1)*w, h*w-1].map(i => i*4);
+  const transBg = corners.every(i => d[i+3] < 16);
+  let bg = [0,0,0];
+  if (!transBg){
+    corners.forEach(i => { for (let c=0;c<3;c++) bg[c] += d[i+c]/4; });
+  }
+  const fg = new Uint8Array(w*h);
+  for (let i=0; i<w*h; i++){
+    const o = i*4;
+    if (d[o+3] < 16) continue;
+    if (transBg) { fg[i] = 1; continue; }
+    const diff = Math.max(Math.abs(d[o]-bg[0]), Math.abs(d[o+1]-bg[1]), Math.abs(d[o+2]-bg[2]));
+    if (diff > 28) fg[i] = 1;
+  }
+
+  // Hộp bao quanh toàn bộ nội dung
+  const colC = new Float32Array(w), rowC = new Float32Array(h);
+  for (let y=0; y<h; y++) for (let x=0; x<w; x++) if (fg[y*w+x]) { colC[x]++; rowC[y]++; }
+  const tc = Math.max(1, h*0.002), tr = Math.max(1, w*0.002);
+  let x1=0, x2=w-1, y1=0, y2=h-1;
+  while (x1 < w && colC[x1] < tc) x1++;
+  while (x2 > x1 && colC[x2] < tc) x2--;
+  while (y1 < h && rowC[y1] < tr) y1++;
+  while (y2 > y1 && rowC[y2] < tr) y2--;
+  if (x1 >= x2 || y1 >= y2){ note.textContent = 'Không tìm thấy nội dung để nhận diện. Hãy chỉnh khung thủ công.'; return; }
+
+  // Biểu đồ chiếu chỉ trong hộp bao
+  const cp = new Float32Array(w), rp = new Float32Array(h);
+  for (let y=y1; y<=y2; y++) for (let x=x1; x<=x2; x++) if (fg[y*w+x]) { cp[x]++; rp[y]++; }
+  const bh = y2-y1+1, bw = x2-x1+1;
+  const minGapX = Math.max(1, Math.round(bw*0.004)), minGapY = Math.max(1, Math.round(bh*0.004));
+  let nc = countSegments(cp, x1, x2, bh*0.004, minGapX);
+  let nr = countSegments(rp, y1, y2, bw*0.004, minGapY);
+  let how = 'theo khe trống giữa các ô';
+  if (nc < 2) { nc = bestDivisions(cp, x1, x2, 24); how = 'theo vị trí chia đều'; }
+  if (nr < 2) { nr = bestDivisions(rp, y1, y2, 24); how = nc >= 2 && how === 'theo khe trống giữa các ô' ? 'theo khe trống/chia đều' : how; }
+  nc = clamp(nc, 1, 100); nr = clamp(nr, 1, 100);
+
+  colsIn.value = nc; rowsIn.value = nr;
+  drawGrid();
+  setRegion({x: Math.floor(x1/k), y: Math.floor(y1/k), w: Math.ceil(bw/k), h: Math.ceil(bh/k)});
+  note.textContent = `Đã nhận diện ${nc} cột × ${nr} hàng (${how}). Đây là gợi ý, bạn có thể chỉnh lại số cột/hàng hoặc kéo khung.`;
+});
+
+/* ---------- Định dạng & kích thước xuất ---------- */
+const FMT = {
+  png:  {mime:'image/png',  ext:'png'},
+  jpg:  {mime:'image/jpeg', ext:'jpg'},
+  webp: {mime:'image/webp', ext:'webp'}
+};
+const fmtSel=$('fmt'), qualIn=$('qual'), qVal=$('qVal'), qWrap=$('qWrap'), bgIn=$('bgcol'), bgWrap=$('bgWrap'),
+      rszSel=$('rsz'), rszVal=$('rszVal'), rszWrap=$('rszWrap'), rszUnit=$('rszUnit'), pixChk=$('pix'), outPreview=$('outPreview');
+const extOf = blob => (Object.values(FMT).find(f => f.mime === blob.type) || FMT.png).ext;
+
+// Kích thước đích: tính một lần từ kích thước ô danh nghĩa để mọi ô ra cùng cỡ
+function targetSize(){
+  const nw = region.w / clampInt(colsIn), nh = region.h / clampInt(rowsIn);
+  const v = Math.max(1, parseInt(rszVal.value) || 1), m = rszSel.value;
+  let s = 1;
+  if (m === 'pct') s = v/100;
+  else if (m === 'max') s = v / Math.max(nw, nh);
+  else if (m === 'w') s = v / nw;
+  else if (m === 'h') s = v / nh;
+  return [Math.max(1, Math.round(nw*s)), Math.max(1, Math.round(nh*s))];
+}
+function updateOutInfo(){
+  const f = fmtSel.value;
+  qWrap.classList.toggle('hidden', f === 'png');
+  bgWrap.classList.toggle('hidden', f !== 'jpg');
+  rszWrap.classList.toggle('hidden', rszSel.value === 'none');
+  rszUnit.textContent = rszSel.value === 'pct' ? 'Phần trăm (%)' : 'Số pixel (px)';
+  qVal.textContent = qualIn.value;
+  if (!image || !region.w) { outPreview.textContent = ''; return; }
+  const nw = region.w / clampInt(colsIn), nh = region.h / clampInt(rowsIn);
+  const [tw, th] = rszSel.value === 'none' ? [Math.round(nw), Math.round(nh)] : targetSize();
+  outPreview.textContent = `Mỗi ô: ≈${nw.toFixed(0)}×${nh.toFixed(0)}px → xuất ${tw}×${th}px, định dạng ${f.toUpperCase()}.`;
+}
+function scaleTo(src, w, h, smooth){
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  x.imageSmoothingEnabled = smooth;
+  if (smooth) x.imageSmoothingQuality = 'high';
+  x.drawImage(src, 0, 0, src.width, src.height, 0, 0, w, h);
+  return c;
+}
+async function renderCell(sx, sy, sw, sh){
+  const f = FMT[fmtSel.value], smooth = !pixChk.checked;
+  let cur = document.createElement('canvas'); cur.width = sw; cur.height = sh;
+  cur.getContext('2d').drawImage(image, sx, sy, sw, sh, 0, 0, sw, sh);
+  if (rszSel.value !== 'none'){
+    const [tw, th] = targetSize();
+    // Giảm dần từng nửa để ảnh thu nhỏ nhiều vẫn mịn
+    while (smooth && cur.width/2 >= tw && cur.height/2 >= th)
+      cur = scaleTo(cur, Math.max(tw, Math.round(cur.width/2)), Math.max(th, Math.round(cur.height/2)), true);
+    if (cur.width !== tw || cur.height !== th) cur = scaleTo(cur, tw, th, smooth);
+  }
+  if (fmtSel.value === 'jpg'){
+    const o = document.createElement('canvas'); o.width = cur.width; o.height = cur.height;
+    const ox = o.getContext('2d'); ox.fillStyle = bgIn.value; ox.fillRect(0, 0, o.width, o.height); ox.drawImage(cur, 0, 0);
+    cur = o;
+  }
+  return new Promise(res => cur.toBlob(res, f.mime, parseInt(qualIn.value)/100));
+}
+[fmtSel, qualIn, bgIn, rszSel, rszVal, pixChk].forEach(el => el.addEventListener('input', () => { updateOutInfo(); updateNamePreview(); }));
+updateOutInfo();
+
+/* ---------- Thứ tự & tên file ---------- */
+const orderSel=$('order'), namingSel=$('naming'), prefixIn=$('prefix'), startIn=$('startnum'), namePreview=$('namePreview');
+
+function buildOrder(c, r){
+  const list = [];
+  if (orderSel.value === 'row') { for (let y=0; y<r; y++) for (let x=0; x<c; x++) list.push([x,y]); }
+  else                          { for (let x=0; x<c; x++) for (let y=0; y<r; y++) list.push([x,y]); }
+  return list;
+}
+function nameFor(i, x, y, total, ext = FMT[fmtSel.value].ext){
+  const prefix = prefixIn.value.replace(/[\\/:*?"<>|]/g, '');
+  if (namingSel.value === 'rc') return `${prefix}${x+1}_${y+1}.${ext}`;
+  const start = Math.max(0, parseInt(startIn.value) || 0);
+  const pad = Math.max(2, String(start + total - 1).length);
+  return `${prefix}${String(start + i).padStart(pad, '0')}.${ext}`;
+}
+function updateNamePreview(){
+  const c = clampInt(colsIn), r = clampInt(rowsIn), list = buildOrder(c, r);
+  const ex = list.slice(0, 3).map(([x,y], i) => nameFor(i, x, y, list.length));
+  namePreview.textContent = `Ví dụ: ${ex.join(', ')}${list.length > 3 ? ', …, ' + nameFor(list.length-1, ...list[list.length-1], list.length) : ''}`;
+}
+[orderSel, namingSel, prefixIn, startIn, colsIn, rowsIn].forEach(el => el.addEventListener('input', updateNamePreview));
+updateNamePreview();
+
+/* ---------- Cắt và tải ---------- */
+const toBlob = canvas => new Promise(res => canvas.toBlob(res, 'image/png'));
+function saveBlob(blob, name){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+  (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+const results = [];
+const resultsPanel = $('results'), gallery = $('gallery');
+
+async function buildZip(){
+  const zip = new JSZip();
+  results.forEach(r => zip.file(r.name, r.blob));
+  return zip.generateAsync({type:'blob'});
+}
+
+goBtn.addEventListener('click', async () => {
+  if (!image) return;
+  const c = clampInt(colsIn), r = clampInt(rowsIn);
+  const R = region;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  goBtn.disabled = true; prog.classList.remove('hidden'); prog.max = c*r; prog.value = 0;
+  results.length = 0; gallery.innerHTML = '';
+
+  let n = 0, fmtNote = '';
+  const order = buildOrder(c, r);
+  for (let i=0; i<order.length; i++){
+    {
+      const [x, y] = order[i];
+      // Làm tròn theo biên để các ô liền nhau, không bị hở hoặc chồng pixel
+      const sx = R.x + Math.round(x*R.w/c),     ex = R.x + Math.round((x+1)*R.w/c);
+      const sy = R.y + Math.round(y*R.h/r),     ey = R.y + Math.round((y+1)*R.h/r);
+      const blob = await renderCell(sx, sy, ex - sx, ey - sy);
+      if (blob.type !== FMT[fmtSel.value].mime) fmtNote = `Trình duyệt không xuất được ${fmtSel.value.toUpperCase()} nên đã xuất PNG.`;
+      const name = nameFor(i, x, y, order.length, extOf(blob));
+      results.push({name, blob});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = name;
+      a.innerHTML = `<img alt="${name}" src="${url}"><small>${name}</small>`;
+      gallery.appendChild(a);
+      prog.value = ++n;
+    }
+  }
+  resultsPanel.classList.remove('hidden');
+  $('share').classList.toggle('hidden', !navigator.canShare);
+  goBtn.disabled = false;
+  setTimeout(() => prog.classList.add('hidden'), 800);
+
+  if (isMobile) {
+    note.textContent = `Đã cắt ${n} ô. Xem kết quả bên dưới và chọn cách lưu.`;
+    resultsPanel.scrollIntoView({behavior:'smooth'});
+  } else if (zipChk.checked && typeof JSZip !== 'undefined') {
+    saveBlob(await buildZip(), `${baseName}_crops.zip`);
+    note.textContent = `Xong: đã cắt ${n} ô và tải file ZIP.`;
+  } else {
+    for (const it of results){ saveBlob(it.blob, it.name); await new Promise(r => setTimeout(r, 150)); }
+    note.textContent = `Xong: đã cắt ${n} ô.`;
+  }
+  if (fmtNote) note.textContent += ' ' + fmtNote;
+});
+
+$('dlzip').addEventListener('click', async () => {
+  if (!results.length) return;
+  if (typeof JSZip === 'undefined') { note.textContent = 'Không tải được thư viện ZIP (cần mạng). Hãy dùng Lưu vào Ảnh hoặc nhấn giữ từng ảnh.'; return; }
+  saveBlob(await buildZip(), `${baseName}_crops.zip`);
+});
+
+$('share').addEventListener('click', async () => {
+  const files = results.map(r => new File([r.blob], r.name, {type: r.blob.type}));
+  try {
+    if (navigator.canShare && navigator.canShare({files})) await navigator.share({files});
+    else note.textContent = 'Thiết bị này không hỗ trợ chia sẻ file. Hãy nhấn giữ từng ảnh để lưu.';
+  } catch (e) { /* người dùng đã huỷ */ }
+});
+
+/* ====================== GHÉP ẢNH HÀNG LOẠT ====================== */
+const tabCut=$('tabCut'), tabMerge=$('tabMerge'), cutView=$('cutView'), mergeView=$('mergeView');
+function showTab(t){
+  const m = t === 'merge';
+  cutView.classList.toggle('hidden', m);
+  mergeView.classList.toggle('hidden', !m);
+  tabCut.setAttribute('aria-selected', String(!m));
+  tabMerge.setAttribute('aria-selected', String(m));
+  if (m) mergeDraw(); else layout();
+}
+tabCut.addEventListener('click', () => showTab('cut'));
+tabMerge.addEventListener('click', () => showTab('merge'));
+
+const mItems = [];            // {name, img, url, w, h}
+const mLayoutSel=$('mLayout'), mCols=$('mCols'), mGap=$('mGap'), mPad=$('mPad'), mCell=$('mCell'),
+      mCW=$('mCW'), mCH=$('mCH'), mAlign=$('mAlign'), mPix=$('mPix'), mBg=$('mBg'), mBgCol=$('mBgCol'),
+      mFmt=$('mFmt'), mQual=$('mQual'), mGo=$('mGo'), mInfo=$('mInfo'), mNote=$('mNote'),
+      mList=$('mList'), mCanvas=$('mCanvas'), mResult=$('mResult'), mResImg=$('mResImg');
+let mLast = null, mRaf = 0, dragIdx = -1;
+
+const natural = (a,b) => a.name.localeCompare(b.name, undefined, {numeric:true, sensitivity:'base'});
+
+function loadItem(f){
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(f), im = new Image();
+    im.onload = () => res({name:f.name, img:im, url, w:im.naturalWidth, h:im.naturalHeight});
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error(f.name)); };
+    im.src = url;
+  });
+}
+
+$('mFiles').addEventListener('change', async e => {
+  const files = [...e.target.files].sort(natural);
+  e.target.value = '';
+  let bad = 0;
+  for (const f of files){
+    try { mItems.push(await loadItem(f)); } catch { bad++; }
+  }
+  mNote.textContent = bad ? `Đã bỏ qua ${bad} file không đọc được.` : '';
+  renderList(); mergeDraw();
+});
+$('mSort').addEventListener('click', () => { mItems.sort(natural); renderList(); mergeDraw(); });
+$('mClear').addEventListener('click', () => {
+  mItems.forEach(i => URL.revokeObjectURL(i.url)); mItems.length = 0;
+  mResult.classList.add('hidden'); mLast = null; mNote.textContent = '';
+  renderList(); mergeDraw();
+});
+
+function moveItem(from, to){
+  if (from === to || from < 0 || to < 0 || from >= mItems.length || to >= mItems.length) return;
+  mItems.splice(to, 0, mItems.splice(from, 1)[0]);
+  renderList(); mergeDraw();
+}
+
+function renderList(){
+  mList.innerHTML = '';
+  $('mSort').disabled = $('mClear').disabled = mGo.disabled = mItems.length === 0;
+  if (!mItems.length){ mList.innerHTML = '<div class="empty-m">Danh sách ảnh sẽ hiện ở đây.</div>'; return; }
+  mItems.forEach((it, i) => {
+    const d = document.createElement('div');
+    d.className = 'mitem'; d.draggable = true;
+    d.innerHTML = `<span class="num">${i+1}</span><div class="th"><img alt=""></div><small></small>
+      <div class="bar"><button aria-label="Dời lên trước">‹</button><button aria-label="Dời ra sau">›</button><button aria-label="Xoá ảnh">✕</button></div>`;
+    d.querySelector('img').src = it.url;
+    d.querySelector('small').textContent = `${it.name} · ${it.w}×${it.h}`;
+    const [b1, b2, b3] = d.querySelectorAll('button');
+    b1.onclick = () => moveItem(i, i-1);
+    b2.onclick = () => moveItem(i, i+1);
+    b3.onclick = () => { URL.revokeObjectURL(it.url); mItems.splice(i, 1); renderList(); mergeDraw(); };
+    d.addEventListener('dragstart', e => { dragIdx = i; e.dataTransfer.effectAllowed = 'move'; });
+    d.addEventListener('dragover', e => { e.preventDefault(); d.classList.add('over'); });
+    d.addEventListener('dragleave', () => d.classList.remove('over'));
+    d.addEventListener('drop', e => { e.preventDefault(); d.classList.remove('over'); moveItem(dragIdx, i); });
+    mList.appendChild(d);
+  });
+}
+
+function mergeLayout(){
+  const n = mItems.length; if (!n) return null;
+  const kind = mLayoutSel.value;
+  const cols = kind === 'h' ? n : kind === 'v' ? 1 : Math.min(n, Math.max(1, parseInt(mCols.value) || 1));
+  const rows = Math.ceil(n / cols);
+  const gap = Math.max(0, parseInt(mGap.value) || 0), pad = Math.max(0, parseInt(mPad.value) || 0);
+  let cw, ch;
+  if (mCell.value === 'max'){ cw = Math.max(...mItems.map(i => i.w)); ch = Math.max(...mItems.map(i => i.h)); }
+  else { cw = Math.max(1, parseInt(mCW.value) || 1); ch = Math.max(1, parseInt(mCH.value) || 1); }
+  return {n, cols, rows, gap, pad, cw, ch, W: pad*2 + cols*cw + (cols-1)*gap, H: pad*2 + rows*ch + (rows-1)*gap};
+}
+const mTooBig = L => L.W > 16384 || L.H > 16384 || L.W * L.H > 200e6;
+
+function mergeRender(canvas, L, solidBg){
+  canvas.width = L.W; canvas.height = L.H;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, L.W, L.H);
+  if (mBg.value === 'color' || solidBg){ ctx.fillStyle = mBgCol.value; ctx.fillRect(0, 0, L.W, L.H); }
+  ctx.imageSmoothingEnabled = !mPix.checked;
+  if (!mPix.checked) ctx.imageSmoothingQuality = 'high';
+  mItems.forEach((it, i) => {
+    const x = L.pad + (i % L.cols) * (L.cw + L.gap), y = L.pad + Math.floor(i / L.cols) * (L.ch + L.gap);
+    let dw = it.w, dh = it.h;
+    if (mCell.value === 'fit'){ const k = Math.min(L.cw/it.w, L.ch/it.h); dw = Math.max(1, Math.round(it.w*k)); dh = Math.max(1, Math.round(it.h*k)); }
+    else if (mCell.value === 'stretch'){ dw = L.cw; dh = L.ch; }
+    let ox = (L.cw - dw) / 2, oy = (L.ch - dh) / 2;
+    if (mAlign.value === 'tl'){ ox = 0; oy = 0; }
+    else if (mAlign.value === 'bc'){ oy = L.ch - dh; }
+    ctx.drawImage(it.img, Math.round(x + ox), Math.round(y + oy), dw, dh);
+  });
+}
+
+function mergeDraw(){
+  cancelAnimationFrame(mRaf);
+  mRaf = requestAnimationFrame(() => {
+    // Hiện/ẩn các ô nhập phụ thuộc lựa chọn
+    $('mColsWrap').classList.toggle('hidden', mLayoutSel.value !== 'grid');
+    const fixed = mCell.value !== 'max';
+    $('mFixedWrap').classList.toggle('hidden', !fixed);
+    $('mFixedWrap2').classList.toggle('hidden', !fixed);
+    $('mBgColWrap').classList.toggle('hidden', mBg.value !== 'color' && mFmt.value !== 'jpg');
+    $('mQualWrap').classList.toggle('hidden', mFmt.value === 'png');
+    $('mQVal').textContent = mQual.value;
+
+    const L = mergeLayout();
+    if (!L){
+      mInfo.textContent = 'Chưa có ảnh nào. Hãy thêm nhiều ảnh để ghép.';
+      mCanvas.width = mCanvas.height = 1; mGo.disabled = true; return;
+    }
+    mInfo.textContent = `${L.n} ảnh → ảnh ghép ${L.W}×${L.H}px · ${L.cols} cột × ${L.rows} hàng · mỗi ô ${L.cw}×${L.ch}px`;
+    if (mTooBig(L)){
+      mNote.textContent = 'Ảnh ghép quá lớn (quá 16384px hoặc 200 triệu điểm ảnh). Hãy giảm kích thước ô, số ảnh hoặc dùng dạng lưới.';
+      mGo.disabled = true; mCanvas.width = mCanvas.height = 1; return;
+    }
+    if (mNote.textContent.startsWith('Ảnh ghép quá lớn')) mNote.textContent = '';
+    mGo.disabled = false;
+    mergeRender(mCanvas, L, false);
+  });
+}
+[mLayoutSel, mCols, mGap, mPad, mCell, mCW, mCH, mAlign, mPix, mBg, mBgCol, mFmt, mQual]
+  .forEach(el => el.addEventListener('input', mergeDraw));
+
+mGo.addEventListener('click', async () => {
+  const L = mergeLayout();
+  if (!L || mTooBig(L)) return;
+  const f = FMT[mFmt.value];
+  const c = document.createElement('canvas');
+  mergeRender(c, L, mFmt.value === 'jpg');
+  const blob = await new Promise(res => c.toBlob(res, f.mime, parseInt(mQual.value) / 100));
+  if (!blob){ mNote.textContent = 'Không tạo được ảnh (có thể quá lớn cho trình duyệt). Hãy giảm kích thước.'; return; }
+  const name = `spritesheet_${L.cols}x${L.rows}.${extOf(blob)}`;
+  if (mLast) URL.revokeObjectURL(mResImg.src);
+  mLast = {blob, name};
+  mResImg.src = URL.createObjectURL(blob);
+  mResult.classList.remove('hidden');
+  $('mShare').classList.toggle('hidden', !navigator.canShare);
+  let msg = `Đã ghép ${L.n} ảnh thành ${name} (${L.W}×${L.H}px).`;
+  if (blob.type !== f.mime) msg += ` Trình duyệt không xuất được ${mFmt.value.toUpperCase()} nên đã xuất PNG.`;
+  if (isMobile){
+    msg += ' Nhấn giữ vào ảnh bên dưới để lưu, hoặc bấm "Lưu vào Ảnh / Chia sẻ".';
+    mResult.scrollIntoView({behavior:'smooth'});
+  } else saveBlob(blob, name);
+  mNote.textContent = msg;
+});
+$('mDl').addEventListener('click', () => { if (mLast) saveBlob(mLast.blob, mLast.name); });
+$('mShare').addEventListener('click', async () => {
+  if (!mLast) return;
+  const file = new File([mLast.blob], mLast.name, {type: mLast.blob.type});
+  try {
+    if (navigator.canShare && navigator.canShare({files:[file]})) await navigator.share({files:[file]});
+    else mNote.textContent = 'Thiết bị này không hỗ trợ chia sẻ file. Hãy nhấn giữ vào ảnh để lưu.';
+  } catch (e) { /* đã huỷ */ }
+});
+mergeDraw();
+</script>
+</body>
+</html>
