@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ghép khung hình thành GIF / Video</title>
+<style>
+:root{color-scheme:dark;--bg:#15171c;--card:#1e2128;--line:#343945;--fg:#e9ebf0;--mut:#8d94a6;--acc:#ffb020}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 "Segoe UI",system-ui,sans-serif;padding:20px}
+main{max-width:960px;margin:auto;display:grid;gap:14px}
+h1{font-size:22px;margin:0}
+.mut{color:var(--mut);margin:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+#drop{border:2px dashed var(--line);text-align:center;transition:border-color .15s,background .15s}
+#drop.over{border-color:var(--acc);background:#ffb02012}
+button{font:inherit;background:var(--acc);color:#1a1300;font-weight:600;border:0;border-radius:6px;padding:8px 14px;cursor:pointer}
+button.sec{background:#2c313c;color:var(--fg);font-weight:400}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+label{display:flex;gap:6px;align-items:center}
+select,input[type=number],input[type=color]{font:inherit;background:#12141a;color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+input[type=number]{width:70px}
+input[type=color]{padding:0;width:34px;height:30px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:5px;max-height:290px;overflow:auto;margin-top:14px;text-align:left}
+.t{aspect-ratio:1;background:#0e1014;border-radius:4px;position:relative;overflow:hidden}
+.t img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated;display:block}
+.t span{position:absolute;left:2px;bottom:1px;font-size:10px;background:#000b;padding:0 4px;border-radius:3px}
+#info{font-size:17px}
+#info b{color:var(--acc)}
+.bar{height:14px;background:#12141a;border-radius:7px;overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .1s}
+#out img,#out video{max-width:100%;image-rendering:pixelated;background:repeating-conic-gradient(#2a2d35 0 25%,#1c1e24 0 50%) 0 0/16px 16px;border-radius:6px}
+a.dl{display:inline-block;background:var(--acc);color:#1a1300;font-weight:600;text-decoration:none;border-radius:6px;padding:8px 14px}
+.pv{position:relative;display:inline-block;line-height:0}
+.pv img{display:block;max-width:100%;max-height:50vh;image-rendering:pixelated;border-radius:4px;background:repeating-conic-gradient(#2a2d35 0 25%,#1c1e24 0 50%) 0 0/16px 16px}
+.pv .ov{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 1px var(--acc)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Ghép khung hình thành GIF / Video</h1>
+  <p class="mut">Chạy hoàn toàn trên máy bạn, không cần mạng, không tải ảnh lên đâu cả.</p>
+
+  <div class="card">
+    <h2 style="font-size:17px;margin:0 0 4px">Cắt sprite sheet</h2>
+    <p class="mut" style="margin-bottom:12px">Cắt xong, các khung tự vào danh sách ghép bên dưới theo thứ tự từ trái sang phải, từ trên xuống dưới.</p>
+    <div class="row">
+      <button id="bSheet" class="sec">Chọn sprite sheet</button>
+      <span id="sname" class="mut">Chưa chọn ảnh</span>
+      <input id="sheet" type="file" accept="image/*" hidden>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <label>Số cột <input type="number" id="scols" min="1" max="100" value="4"></label>
+      <label>Số hàng <input type="number" id="srows" min="1" max="100" value="2"></label>
+      <label>Thứ tự khung
+        <select id="sorder">
+          <option value="row">Theo hàng ngang (trái sang phải, rồi xuống hàng)</option>
+          <option value="col">Theo cột dọc (trên xuống dưới, rồi sang cột)</option>
+        </select>
+      </label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <label><input type="checkbox" id="sskip" checked> Bỏ qua ô trống</label>
+      <label><input type="checkbox" id="sclear" checked> Xoá danh sách cũ trước khi nạp</label>
+    </div>
+    <div id="sinfo" class="mut" style="margin-top:10px"></div>
+    <div id="spv" style="margin-top:10px" hidden><div class="pv"><img id="simg" alt="Sprite sheet"><div class="ov" id="sov"></div></div></div>
+    <div class="row" style="margin-top:12px">
+      <button id="sexp" class="sec" disabled>Cắt và xuất ảnh</button>
+      <button id="sgo" class="sec" disabled>Cắt và đưa vào danh sách</button>
+      <button id="sgif" disabled>Cắt và tạo GIF luôn</button>
+    </div>
+    <div id="sout" class="row" style="margin-top:12px" hidden></div>
+  </div>
+
+  <div id="drop" class="card">
+    <p style="margin:0 0 12px">Kéo thả ảnh hoặc cả thư mục vào đây</p>
+    <div class="row" style="justify-content:center">
+      <button id="bFiles" class="sec">Chọn ảnh</button>
+      <button id="bFolder" class="sec">Chọn thư mục</button>
+      <button id="bClear" class="sec">Xoá hết</button>
+    </div>
+    <div id="grid" class="grid" hidden></div>
+    <input id="files" type="file" accept="image/*" multiple hidden>
+    <input id="folder" type="file" webkitdirectory hidden>
+  </div>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:12px">
+      <label>Thứ tự
+        <select id="sort"><option value="name">Theo tên file</option><option value="seq">Theo thứ tự chọn</option></select>
+      </label>
+      <label><input type="checkbox" id="rev"> Đảo ngược</label>
+      <label>Định dạng
+        <select id="fmt"><option value="gif">GIF</option><option value="webm">WebM</option></select>
+      </label>
+      <label>Kích thước
+        <select id="scale"><option value="100">100%</option><option value="75">75%</option><option value="50">50%</option><option value="33">33%</option><option value="25">25%</option></select>
+      </label>
+    </div>
+    <div class="row" style="margin-bottom:12px">
+      <label for="fpsNum">FPS</label>
+      <input type="range" id="fpsRange" min="1" max="60" value="16" style="width:240px">
+      <input type="number" id="fpsNum" min="1" max="60" value="16">
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="pix" checked> Phóng to giữ nét pixel</label>
+      <label><input type="checkbox" id="trans" checked> GIF nền trong suốt</label>
+      <label><input type="checkbox" id="loop" checked> GIF lặp vô hạn</label>
+      <label>Màu nền <input type="color" id="bg" value="#000000"></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <div id="info" class="mut">Chưa có ảnh nào.</div>
+    <div id="warn" class="mut" style="margin-top:4px"></div>
+    <div class="row" style="margin-top:14px">
+      <button id="go" disabled>Bắt đầu render</button>
+      <button id="stop" class="sec" hidden>Huỷ</button>
+    </div>
+    <div id="prog" hidden style="margin-top:14px">
+      <div class="bar"><i id="barFill"></i></div>
+      <div id="progTxt" class="mut" style="margin-top:6px"></div>
+    </div>
+  </div>
+
+  <div id="out" class="card" hidden></div>
+
+  <div class="card">
+    <h2 style="font-size:17px;margin:0 0 4px">Tách GIF hoặc video về ảnh</h2>
+    <p class="mut" style="margin-bottom:12px">GIF được tách đúng từng khung gốc. Video được lấy mẫu theo FPS bạn chọn.</p>
+    <div class="row">
+      <button id="bX" class="sec">Chọn GIF hoặc video</button>
+      <span id="xname" class="mut">Chưa chọn file</span>
+      <input id="xfile" type="file" accept="image/gif,video/*" hidden>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <label>Ảnh xuất
+        <select id="xfmt"><option value="png">PNG</option><option value="jpeg">JPG</option><option value="webp">WebP</option></select>
+      </label>
+      <label for="xfps">FPS lấy mẫu (chỉ cho video)</label>
+      <input type="number" id="xfps" min="1" max="60" value="16">
+      <label for="xpart">Số ảnh mỗi phần lưu</label>
+      <input type="number" id="xpart" min="10" max="500" value="50">
+      <button id="xgo" disabled>Tách khung hình</button>
+      <button id="xstop" class="sec" hidden>Huỷ</button>
+    </div>
+    <div id="xprog" hidden style="margin-top:14px">
+      <div class="bar"><i id="xbar"></i></div>
+      <div id="xtxt" class="mut" style="margin-top:6px"></div>
+    </div>
+    <div id="xout" class="row" style="margin-top:12px" hidden></div>
+  </div>
+</main>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const IMG_RE = /\.(png|jpe?g|webp|bmp|gif|avif)$/i;
+const coll = new Intl.Collator(undefined, {numeric: true, sensitivity: "base"});
+let items = [], busy = false, cancel = false, resultURL = null;
+let thumbURLs = [], sizeKey = null, baseSize = null;
+
+/* ---------- Nạp file ---------- */
+function addFiles(list) {
+  const seen = new Set(items.map(i => i.key));
+  for (const f of list) {
+    if (!(f.type.startsWith("image/") || IMG_RE.test(f.name))) continue;
+    const path = f.webkitRelativePath || f._path || f.name;
+    const key = path + "|" + f.size + "|" + f.lastModified;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push({file: f, path, key, seq: items.length});
+  }
+  render();
+}
+function ordered() {
+  const a = items.slice();
+  if ($("#sort").value === "name") a.sort((x, y) => coll.compare(x.path, y.path));
+  else a.sort((x, y) => x.seq - y.seq);
+  if ($("#rev").checked) a.reverse();
+  return a;
+}
+async function readEntry(e, out) {
+  if (e.isFile) {
+    const f = await new Promise((res, rej) => e.file(res, rej));
+    f._path = e.fullPath.replace(/^\//, "");
+    out.push(f);
+  } else if (e.isDirectory) {
+    const r = e.createReader();
+    let batch;
+    do {
+      batch = await new Promise((res, rej) => r.readEntries(res, rej));
+      for (const c of batch) await readEntry(c, out);
+    } while (batch.length);
+  }
+}
+const drop = $("#drop");
+["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", async e => {
+  const entries = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  const plain = [...e.dataTransfer.files];
+  if (entries.length) {
+    const out = [];
+    for (const en of entries) await readEntry(en, out);
+    addFiles(out);
+  } else addFiles(plain);
+});
+$("#bFiles").onclick = () => $("#files").click();
+$("#bFolder").onclick = () => $("#folder").click();
+$("#files").onchange = e => { addFiles([...e.target.files]); e.target.value = ""; };
+$("#folder").onchange = e => { addFiles([...e.target.files]); e.target.value = ""; };
+$("#bClear").onclick = () => { if (busy) return; items = []; render(); };
+
+/* ---------- Lưới ảnh nhỏ (tải lười) ---------- */
+const io = new IntersectionObserver(es => {
+  for (const en of es) {
+    if (!en.isIntersecting) continue;
+    const img = en.target.firstChild;
+    if (!img.src) { img.src = URL.createObjectURL(img._f); thumbURLs.push(img.src); }
+    io.unobserve(en.target);
+  }
+}, {root: $("#grid"), rootMargin: "200px"});
+
+function render() {
+  const grid = $("#grid");
+  io.disconnect();
+  thumbURLs.forEach(u => URL.revokeObjectURL(u));
+  thumbURLs = [];
+  grid.innerHTML = "";
+  const list = ordered();
+  grid.hidden = !list.length;
+  const frag = document.createDocumentFragment();
+  list.forEach((it, i) => {
+    const t = document.createElement("div");
+    t.className = "t";
+    t.title = it.path;
+    const img = document.createElement("img");
+    img.decoding = "async";
+    img._f = it.file;
+    const n = document.createElement("span");
+    n.textContent = i + 1;
+    t.append(img, n);
+    frag.appendChild(t);
+  });
+  grid.appendChild(frag);
+  grid.querySelectorAll(".t").forEach(t => io.observe(t));
+  calcInfo();
+}
+
+/* ---------- Thông số ---------- */
+function getFps() {
+  const v = parseInt($("#fpsNum").value, 10);
+  return Math.min(60, Math.max(1, isNaN(v) ? 16 : v));
+}
+$("#fpsRange").oninput = e => { $("#fpsNum").value = e.target.value; calcInfo(); };
+$("#fpsNum").oninput = e => { const v = getFps(); $("#fpsRange").value = v; calcInfo(); };
+$("#fpsNum").onchange = e => { e.target.value = getFps(); };
+["sort", "rev"].forEach(id => $("#" + id).onchange = render);
+["fmt", "scale"].forEach(id => $("#" + id).onchange = calcInfo);
+
+function outSize() {
+  const [bw, bh] = baseSize || [0, 0], s = +$("#scale").value / 100;
+  return [Math.max(2, Math.round(bw * s / 2) * 2), Math.max(2, Math.round(bh * s / 2) * 2)];
+}
+async function calcInfo() {
+  const list = ordered(), n = list.length, fps = getFps(), fmt = $("#fmt").value;
+  $("#go").disabled = !n || busy;
+  $("#trans").disabled = fmt !== "gif";
+  $("#loop").disabled = fmt !== "gif";
+  if (!n) { $("#info").innerHTML = "Chưa có ảnh nào."; $("#warn").textContent = ""; return; }
+  if (sizeKey !== list[0].key) {
+    sizeKey = list[0].key; baseSize = null;
+    try { const b = await createImageBitmap(list[0].file); baseSize = [b.width, b.height]; b.close(); } catch (e) {}
+  }
+  const gif = fmt === "gif";
+  const dur = gif ? Math.max(Math.round(n * 100 / fps), n * 2) / 100 : n / fps;
+  const [W, H] = outSize();
+  $("#info").innerHTML = `<b>${n}</b> ảnh &times; <b>${fps}</b> FPS = <b>${dur.toFixed(2)}</b> giây` +
+    (baseSize ? ` &nbsp;|&nbsp; xuất ${W}&times;${H}px` : "");
+  $("#warn").textContent = gif && fps > 50
+    ? "GIF chỉ chạy tối đa khoảng 50 FPS (giới hạn của định dạng). Muốn nhanh hơn hãy chọn WebM."
+    : (!gif ? "Video được ghi theo thời gian thực nên cần khoảng " + dur.toFixed(0) + " giây để render. Hãy giữ tab này mở." : "");
+}
+
+/* ---------- Bộ mã hoá GIF ---------- */
+function lzw(buf, p, minCode, idx) {
+  buf[p++] = minCode;
+  let sub = p++;
+  const clear = 1 << minCode, eoi = clear + 1;
+  let next = eoi + 1, size = minCode + 1, shift = 0, cur = 0, table = new Map();
+  const flush = lim => {
+    while (shift >= lim) {
+      buf[p++] = cur & 255; cur >>= 8; shift -= 8;
+      if (p === sub + 256) { buf[sub] = 255; sub = p++; }
+    }
+  };
+  const emit = c => { cur |= c << shift; shift += size; flush(8); };
+  let code = idx[0];
+  emit(clear);
+  for (let i = 1; i < idx.length; i++) {
+    const k = idx[i], key = code << 8 | k, hit = table.get(key);
+    if (hit === undefined) {
+      emit(code);
+      if (next === 4096) { emit(clear); next = eoi + 1; size = minCode + 1; table = new Map(); }
+      else { if (next >= (1 << size)) size++; table.set(key, next++); }
+      code = k;
+    } else code = hit;
+  }
+  emit(code); emit(eoi); flush(1);
+  if (sub + 1 === p) buf[sub] = 0;
+  else { buf[sub] = p - sub - 1; buf[p++] = 0; }
+  return p;
+}
+function medianCut(hist, k) {
+  const all = [];
+  for (let i = 0; i < 32768; i++) if (hist[i]) all.push(i);
+  if (!all.length) return [[0, 0, 0]];
+  const ch = (key, c) => c === 0 ? key >> 10 : c === 1 ? (key >> 5) & 31 : key & 31;
+  const boxes = [all];
+  while (boxes.length < k) {
+    let bi = -1, bs = 0, bc = 0;
+    boxes.forEach((b, i) => {
+      if (b.length < 2) return;
+      let tot = 0;
+      for (const key of b) tot += hist[key];
+      for (let c = 0; c < 3; c++) {
+        let mn = 31, mx = 0;
+        for (const key of b) { const v = ch(key, c); if (v < mn) mn = v; if (v > mx) mx = v; }
+        const s = (mx - mn) * Math.sqrt(tot);
+        if (s > bs) { bs = s; bi = i; bc = c; }
+      }
+    });
+    if (bi < 0) break;
+    const b = boxes[bi];
+    b.sort((x, y) => ch(x, bc) - ch(y, bc));
+    let tot = 0, acc = 0, m = 0;
+    for (const key of b) tot += hist[key];
+    for (; m < b.length - 1; m++) { acc += hist[b[m]]; if (acc * 2 >= tot) break; }
+    m = Math.min(m, b.length - 2);
+    boxes.splice(bi, 1, b.slice(0, m + 1), b.slice(m + 1));
+  }
+  return boxes.map(b => {
+    let r = 0, g = 0, bl = 0, t = 0;
+    for (const key of b) { const w = hist[key]; r += (key >> 10) * w; g += ((key >> 5) & 31) * w; bl += (key & 31) * w; t += w; }
+    const e = v => { v = Math.round(v / t); return (v << 3) | (v >> 2); };
+    return [e(r), e(g), e(bl)];
+  });
+}
+
+/* ---------- Render ---------- */
+let lastYield = 0;
+const yieldUI = async () => {
+  if (performance.now() - lastYield > 40) { await new Promise(r => setTimeout(r, 0)); lastYield = performance.now(); }
+};
+function setProg(pct, txt) {
+  $("#barFill").style.width = pct + "%";
+  $("#progTxt").textContent = Math.floor(pct) + "% - " + txt;
+}
+
+async function start() {
+  const list = ordered(), n = list.length;
+  if (!n || busy) return;
+  busy = true; cancel = false;
+  $("#go").disabled = true; $("#stop").hidden = false; $("#prog").hidden = false; $("#out").hidden = true;
+  setProg(0, "Đang chuẩn bị...");
+  const t00 = performance.now();
+  try {
+    if (!baseSize) { sizeKey = null; await calcInfo(); }
+    if (!baseSize) throw new Error("Không đọc được ảnh đầu tiên.");
+    const fmt = $("#fmt").value, gif = fmt === "gif", fps = getFps();
+    const [W, H] = outSize();
+    const cv = document.createElement("canvas");
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext("2d", {willReadFrequently: gif});
+    const transparent = gif && $("#trans").checked, bg = $("#bg").value, pix = $("#pix").checked;
+    const decode = f => createImageBitmap(f);
+    const paint = bmp => {
+      if (transparent) ctx.clearRect(0, 0, W, H); else { ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H); }
+      const s = Math.min(W / bmp.width, H / bmp.height);
+      ctx.imageSmoothingEnabled = !(pix && s >= 1);
+      const dw = Math.round(bmp.width * s), dh = Math.round(bmp.height * s);
+      ctx.drawImage(bmp, (W - dw) >> 1, (H - dh) >> 1, dw, dh);
+      bmp.close();
+    };
+    let blob, mime;
+
+    if (gif) {
+      /* 1) Bảng màu chung từ các khung mẫu */
+      const step = Math.max(1, Math.floor(n / 24)), stride = Math.max(1, Math.floor(W * H * 24 / 1500000));
+      const hist = new Uint32Array(32768), exact = new Map();
+      let ex = true, hasTrans = false;
+      for (let i = 0; i < n; i += step) {
+        if (cancel) throw "cancel";
+        paint(await decode(list[i].file));
+        const d = ctx.getImageData(0, 0, W, H).data;
+        for (let p = 0; p < d.length; p += 4 * stride) {
+          if (d[p + 3] < 128) { hasTrans = true; continue; }
+          const r = d[p], g = d[p + 1], b = d[p + 2];
+          hist[(r >> 3) << 10 | (g >> 3) << 5 | b >> 3]++;
+          if (ex) { exact.set(r << 16 | g << 8 | b, 1); if (exact.size > 255) ex = false; }
+        }
+        setProg(Math.min(5, i / n * 5), "Phân tích bảng màu...");
+        await yieldUI();
+      }
+      const pal = new Uint8Array(768), off = hasTrans ? 1 : 0;
+      let cnt = 0;
+      if (ex && exact.size) {
+        for (const k of exact.keys()) { const o = (off + cnt++) * 3; pal[o] = k >> 16; pal[o + 1] = (k >> 8) & 255; pal[o + 2] = k & 255; }
+      } else {
+        const cols = medianCut(hist, 256 - off);
+        cols.forEach((c, j) => pal.set(c, (off + j) * 3));
+        cnt = cols.length;
+        ex = false;
+      }
+      const total = off + Math.max(1, cnt);
+      const c15 = new Int16Array(32768).fill(-1), cEx = new Map();
+      const nearest = (r, g, b) => {
+        let best = off, bd = 1e9;
+        for (let j = off; j < total; j++) {
+          const dr = r - pal[j * 3], dg = g - pal[j * 3 + 1], db = b - pal[j * 3 + 2];
+          const dd = 3 * dr * dr + 4 * dg * dg + 2 * db * db;
+          if (dd < bd) { bd = dd; best = j; }
+        }
+        return best;
+      };
+      const toIdx = d => {
+        const o = new Uint8Array(W * H);
+        for (let p = 0, q = 0; q < o.length; p += 4, q++) {
+          if (hasTrans && d[p + 3] < 128) { o[q] = 0; continue; }
+          const r = d[p], g = d[p + 1], b = d[p + 2];
+          let v;
+          if (ex) {
+            const k = r << 16 | g << 8 | b;
+            v = cEx.get(k);
+            if (v === undefined) { v = nearest(r, g, b); cEx.set(k, v); }
+          } else {
+            const k = (r >> 3) << 10 | (g >> 3) << 5 | b >> 3;
+            v = c15[k];
+            if (v < 0) { v = nearest((r >> 3 << 3) | 4, (g >> 3 << 3) | 4, (b >> 3 << 3) | 4); c15[k] = v; }
+          }
+          o[q] = v;
+        }
+        return o;
+      };
+      /* 2) Ghi file GIF */
+      const parts = [new Uint8Array([71, 73, 70, 56, 57, 97, W & 255, W >> 8, H & 255, H >> 8, 0xF7, 0, 0]), pal];
+      if ($("#loop").checked) parts.push(new Uint8Array([0x21, 0xFF, 0x0B, 78, 69, 84, 83, 67, 65, 80, 69, 50, 46, 48, 3, 1, 0, 0, 0]));
+      for (let i = 0; i < n; i++) {
+        if (cancel) throw "cancel";
+        paint(await decode(list[i].file));
+        const idx = toIdx(ctx.getImageData(0, 0, W, H).data);
+        const delay = Math.max(2, Math.round((i + 1) * 100 / fps) - Math.round(i * 100 / fps));
+        parts.push(new Uint8Array([0x21, 0xF9, 4, ((hasTrans ? 2 : 1) << 2) | (hasTrans ? 1 : 0), delay & 255, delay >> 8, 0, 0]));
+        parts.push(new Uint8Array([0x2C, 0, 0, 0, 0, W & 255, W >> 8, H & 255, H >> 8, 0]));
+        const buf = new Uint8Array(Math.ceil(W * H * 1.6) + 2048);
+        parts.push(buf.slice(0, lzw(buf, 0, 8, idx)));
+        setProg(5 + (i + 1) / n * 95, `Đang mã hoá ảnh ${i + 1}/${n}`);
+        await yieldUI();
+      }
+      parts.push(new Uint8Array([0x3B]));
+      mime = "image/gif";
+      blob = new Blob(parts, {type: mime});
+    } else {
+      if (!window.MediaRecorder) throw new Error("Trình duyệt không hỗ trợ MediaRecorder. Hãy dùng Chrome hoặc Edge.");
+      const type = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find(t => MediaRecorder.isTypeSupported(t));
+      if (!type) throw new Error("Trình duyệt không hỗ trợ ghi WebM.");
+      const stream = cv.captureStream(0), track = stream.getVideoTracks()[0];
+      const rec = new MediaRecorder(stream, {mimeType: type, videoBitsPerSecond: Math.round(Math.min(40e6, Math.max(4e6, W * H * fps * 0.3)))});
+      const chunks = [];
+      rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      const stopped = new Promise(r => rec.onstop = r);
+      const sleepUntil = t => { const d = t - performance.now(); return d > 0 ? new Promise(r => setTimeout(r, d)) : null; };
+      let nxt = decode(list[0].file);
+      const first = await nxt;
+      nxt = n > 1 ? decode(list[1].file) : null;
+      paint(first);
+      rec.start();
+      const t0 = performance.now() + 100;
+      track.requestFrame();
+      try {
+        for (let i = 1; i < n; i++) {
+          if (cancel) throw "cancel";
+          const bmp = await nxt;
+          nxt = i + 1 < n ? decode(list[i + 1].file) : null;
+          await sleepUntil(t0 + i * 1000 / fps);
+          paint(bmp);
+          track.requestFrame();
+          setProg((i + 1) / n * 100, `Đang ghi ảnh ${i + 1}/${n}`);
+        }
+        await sleepUntil(t0 + n * 1000 / fps);
+      } finally {
+        if (rec.state !== "inactive") rec.stop();
+      }
+      await stopped;
+      mime = "video/webm";
+      blob = new Blob(chunks, {type: mime});
+    }
+
+    /* ---------- Hiển thị kết quả ---------- */
+    if (resultURL) URL.revokeObjectURL(resultURL);
+    resultURL = URL.createObjectURL(blob);
+    const out = $("#out");
+    out.innerHTML = "";
+    const media = document.createElement(gif ? "img" : "video");
+    media.src = resultURL;
+    if (!gif) { media.controls = true; media.loop = true; media.autoplay = true; media.muted = true; }
+    const a = document.createElement("a");
+    a.className = "dl";
+    a.href = resultURL;
+    a.download = "frames." + (gif ? "gif" : "webm");
+    a.textContent = `Tải xuống (${(blob.size / 1048576).toFixed(2)} MB)`;
+    const box = document.createElement("div");
+    box.className = "row";
+    box.style.marginTop = "12px";
+    box.appendChild(a);
+    try {
+      const sf = new File([blob], a.download, {type: mime});
+      if (navigator.share && navigator.canShare && navigator.canShare({files: [sf]})) {
+        const sb = document.createElement("button");
+        sb.className = "sec"; sb.textContent = "Chia sẻ / Lưu";
+        sb.onclick = () => navigator.share({files: [sf]}).catch(() => {});
+        box.appendChild(sb);
+      }
+    } catch (e) {}
+    out.append(media, box);
+    if (gif) {
+      const tip = document.createElement("p");
+      tip.className = "mut"; tip.style.margin = "10px 0 0";
+      tip.textContent = "Nếu nút tải không dùng được, nhấn giữ vào ảnh GIF ở trên rồi chọn Lưu vào Ảnh.";
+      out.appendChild(tip);
+    }
+    out.hidden = false;
+    setProg(100, `Hoàn tất sau ${((performance.now() - t00) / 1000).toFixed(1)} giây`);
+    out.scrollIntoView({behavior: "smooth", block: "nearest"});
+  } catch (e) {
+    if (e === "cancel") setProg(0, "Đã huỷ.");
+    else { setProg(0, "Lỗi: " + (e && e.message || e)); console.error(e); }
+  } finally {
+    busy = false; $("#stop").hidden = true; calcInfo();
+  }
+}
+$("#go").onclick = start;
+$("#stop").onclick = () => { cancel = true; };
+
+/* ---------- Tách GIF / video về ảnh ---------- */
+let xfile = null, xbusy = false, xcancel = false, xframes = [], zipURL = null;
+$("#bX").onclick = () => $("#xfile").click();
+$("#xfile").onchange = e => {
+  xfile = e.target.files[0] || null;
+  $("#xname").textContent = xfile ? xfile.name : "Chưa chọn file";
+  $("#xgo").disabled = !xfile || xbusy;
+  e.target.value = "";
+};
+const xProg = (p, t) => { $("#xbar").style.width = p + "%"; $("#xtxt").textContent = Math.floor(p) + "% - " + t; };
+const toBlob = (cv, type) => new Promise(r => cv.toBlob(r, type, 0.92));
+const once = (el, ev) => new Promise((res, rej) => {
+  const clean = () => { clearTimeout(t); el.removeEventListener(ev, ok); el.removeEventListener("error", bad); };
+  const ok = () => { clean(); res(); };
+  const bad = () => { clean(); rej(new Error("Không đọc được video (định dạng không hỗ trợ hoặc phản hồi quá chậm).")); };
+  const t = setTimeout(bad, 8000);
+  el.addEventListener(ev, ok);
+  el.addEventListener("error", bad);
+});
+
+const crcT = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+  return t;
+})();
+const crc32 = u => { let c = -1; for (let i = 0; i < u.length; i++) c = crcT[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; };
+async function makeZip(frames) {
+  const enc = new TextEncoder(), parts = [], cd = [];
+  let off = 0;
+  for (const f of frames) {
+    const data = new Uint8Array(await f.blob.arrayBuffer()), name = enc.encode(f.name), crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);
+    h.setUint16(12, 0x21, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true);
+    h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+    parts.push(h, name, f.blob);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint16(14, 0x21, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true);
+    c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    cd.push(c, name);
+    off += 30 + name.length + data.length;
+  }
+  const cdSize = cd.reduce((s, x) => s + (x.byteLength !== undefined ? x.byteLength : x.length), 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, frames.length, true); e.setUint16(10, frames.length, true);
+  e.setUint32(12, cdSize, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...cd, e], {type: "application/zip"});
+}
+
+/* Bộ giải mã GIF tự viết, dùng khi trình duyệt không có ImageDecoder (Safari/iPhone, Firefox) */
+function lzwDecode(minCode, data, npix) {
+  const out = new Uint8Array(npix), clear = 1 << minCode, eoi = clear + 1;
+  const prefix = new Uint16Array(4096), suffix = new Uint8Array(4096), stack = new Uint8Array(4097);
+  for (let i = 0; i < clear; i++) suffix[i] = i;
+  let size = minCode + 1, next = eoi + 1, mask = (1 << size) - 1;
+  let bits = 0, acc = 0, pos = 0, op = 0, old = -1, first = 0;
+  while (op < npix) {
+    while (bits < size && pos < data.length) { acc |= data[pos++] << bits; bits += 8; }
+    if (bits < size) break;
+    let code = acc & mask;
+    acc >>= size; bits -= size;
+    if (code === clear) { size = minCode + 1; next = eoi + 1; mask = (1 << size) - 1; old = -1; continue; }
+    if (code === eoi) break;
+    if (old === -1) { out[op++] = suffix[code]; old = code; first = code; continue; }
+    const inCode = code;
+    let sp = 0;
+    if (code >= next) { stack[sp++] = first; code = old; }
+    while (code >= clear) { stack[sp++] = suffix[code]; code = prefix[code]; }
+    first = suffix[code];
+    stack[sp++] = first;
+    if (next < 4096) {
+      prefix[next] = old; suffix[next] = first; next++;
+      if ((next & mask) === 0 && next < 4096) { size++; mask = (1 << size) - 1; }
+    }
+    old = inCode;
+    while (sp > 0 && op < npix) out[op++] = stack[--sp];
+  }
+  return out;
+}
+function parseGif(u8) {
+  if (String.fromCharCode(u8[0], u8[1], u8[2]) !== "GIF") throw new Error("File không phải GIF hợp lệ.");
+  let p = 6;
+  const W = u8[p] | u8[p + 1] << 8, H = u8[p + 2] | u8[p + 3] << 8, fl = u8[p + 4];
+  p += 7;
+  let gct = null;
+  if (fl & 0x80) { const n = 2 << (fl & 7); gct = u8.subarray(p, p + n * 3); p += n * 3; }
+  const frames = [];
+  let gce = null;
+  while (p < u8.length) {
+    const b = u8[p++];
+    if (b === 0x3B) break;
+    if (b === 0x21) {
+      const label = u8[p++];
+      if (label === 0xF9) { const f = u8[p + 1]; gce = {disp: (f >> 2) & 7, trans: (f & 1) ? u8[p + 4] : -1}; }
+      while (p < u8.length && u8[p]) p += u8[p] + 1;
+      p++;
+    } else if (b === 0x2C) {
+      const x = u8[p] | u8[p + 1] << 8, y = u8[p + 2] | u8[p + 3] << 8;
+      const w = u8[p + 4] | u8[p + 5] << 8, h = u8[p + 6] | u8[p + 7] << 8, f2 = u8[p + 8];
+      p += 9;
+      let pal = gct;
+      if (f2 & 0x80) { const n = 2 << (f2 & 7); pal = u8.subarray(p, p + n * 3); p += n * 3; }
+      const minCode = u8[p++], chunks = [];
+      let len = 0;
+      while (p < u8.length && u8[p]) { chunks.push(u8.subarray(p + 1, p + 1 + u8[p])); len += u8[p]; p += u8[p] + 1; }
+      p++;
+      const data = new Uint8Array(len);
+      let o = 0;
+      for (const c of chunks) { data.set(c, o); o += c.length; }
+      const g = gce || {disp: 0, trans: -1};
+      frames.push({x, y, w, h, interlace: !!(f2 & 0x40), pal, minCode, data, disp: g.disp, trans: g.trans});
+      gce = null;
+    } else break;
+  }
+  return {W, H, frames};
+}
+function gifPaint(buf, W, H, f) {
+  const idx = lzwDecode(f.minCode, f.data, f.w * f.h), pal = f.pal;
+  if (!pal) return;
+  const rows = [];
+  if (f.interlace) { for (const [s, st] of [[0, 8], [4, 8], [2, 4], [1, 2]]) for (let r = s; r < f.h; r += st) rows.push(r); }
+  else for (let r = 0; r < f.h; r++) rows.push(r);
+  for (let i = 0; i < f.h; i++) {
+    const y = f.y + rows[i];
+    if (y >= H) continue;
+    for (let c = 0; c < f.w; c++) {
+      const x = f.x + c;
+      if (x >= W) continue;
+      const v = idx[i * f.w + c];
+      if (v === f.trans) continue;
+      const o = (y * W + x) * 4, q = v * 3;
+      buf[o] = pal[q]; buf[o + 1] = pal[q + 1]; buf[o + 2] = pal[q + 2]; buf[o + 3] = 255;
+    }
+  }
+}
+function gifClear(buf, W, H, f) {
+  for (let y = f.y; y < Math.min(H, f.y + f.h); y++)
+    for (let x = f.x; x < Math.min(W, f.x + f.w); x++) buf.fill(0, (y * W + x) * 4, (y * W + x) * 4 + 4);
+}
+
+const canShareFiles = (() => {
+  try { return !!(navigator.share && navigator.canShare && navigator.canShare({files: [new File(["a"], "a.png", {type: "image/png"})]})); }
+  catch (e) { return false; }
+})();
+let galURLs = [];
+async function showExtractResult(frames, out, say, partSize, base, withSend) {
+  const n = frames.length;
+  const files = frames.map(f => new File([f.blob], f.name, {type: f.blob.type}));
+  const size = Math.min(500, Math.max(10, parseInt(partSize, 10) || 50));
+  const parts = Math.ceil(n / size);
+  const mk = (t, fn, cls) => { const b = document.createElement("button"); b.className = cls || "sec"; b.textContent = t; b.onclick = fn; return b; };
+  const share = async fl => {
+    try { await navigator.share({files: fl}); }
+    catch (e) { if (e.name !== "AbortError") say(100, "Không mở được bảng chia sẻ: " + (e.message || e)); }
+  };
+  const sel = document.createElement("select");
+  for (let i = 0; i < parts; i++) {
+    const o = document.createElement("option");
+    o.value = i; o.textContent = `Phần ${i + 1} (ảnh ${i * size + 1}-${Math.min(n, (i + 1) * size)})`;
+    sel.appendChild(o);
+  }
+  const range = () => { const i = +sel.value; return [i * size, Math.min(n, (i + 1) * size)]; };
+  const nodes = [];
+  const gal = document.createElement("div");
+  gal.style.flexBasis = "100%";
+  if (canShareFiles) {
+    const zips = [];
+    for (let i = 0; i < parts; i++) {
+      say(97 + 3 * i / parts, `Đang đóng gói ZIP ${i + 1}/${parts}...`);
+      const z = await makeZip(frames.slice(i * size, (i + 1) * size));
+      zips.push(new File([z], `${base}_${String(i + 1).padStart(2, "0")}.zip`, {type: "application/zip"}));
+      await yieldUI();
+    }
+    nodes.push(sel,
+      mk("Lưu ZIP vào Tệp", () => share([zips[+sel.value]]), "dl"),
+      mk("Lưu ảnh vào Ảnh", () => { const [a, b] = range(); share(files.slice(a, b)); }, "dl"));
+  } else {
+    const zip = await makeZip(frames);
+    if (zipURL) URL.revokeObjectURL(zipURL);
+    zipURL = URL.createObjectURL(zip);
+    const a = document.createElement("a");
+    a.className = "dl"; a.href = zipURL; a.download = base + ".zip";
+    a.textContent = `Tải ZIP ${n} ảnh (${(zip.size / 1048576).toFixed(2)} MB)`;
+    nodes.push(a, sel);
+  }
+  nodes.push(
+    mk("Hiện ảnh để nhấn giữ và lưu", () => {
+      galURLs.forEach(u => URL.revokeObjectURL(u)); galURLs = [];
+      const [a, b] = range();
+      const hint = document.createElement("p");
+      hint.className = "mut"; hint.style.margin = "0 0 8px";
+      hint.textContent = "Nhấn giữ vào một ảnh rồi chọn Lưu vào Ảnh (hoặc Lưu hình ảnh).";
+      const g = document.createElement("div");
+      g.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px";
+      for (const f of files.slice(a, b)) {
+        const img = document.createElement("img");
+        img.src = URL.createObjectURL(f); galURLs.push(img.src);
+        img.style.cssText = "width:100%;image-rendering:pixelated;background:#0e1014;border-radius:4px";
+        g.appendChild(img);
+      }
+      gal.replaceChildren(hint, g);
+    }),
+    ...(withSend ? [mk("Đưa vào danh sách ghép ở trên", () => { addFiles(files); window.scrollTo({top: 0, behavior: "smooth"}); })] : []),
+    gal);
+  out.replaceChildren(...nodes);
+  out.hidden = false;
+}
+
+async function extract() {
+  if (!xfile || xbusy) return;
+  xbusy = true; xcancel = false; xframes = [];
+  $("#xgo").disabled = true; $("#xstop").hidden = false; $("#xprog").hidden = false; $("#xout").hidden = true;
+  xProg(0, "Đang chuẩn bị...");
+  const t00 = performance.now();
+  const kind = $("#xfmt").value, type = "image/" + kind, ext = kind === "jpeg" ? "jpg" : kind, bg = $("#bg").value;
+  const cv = document.createElement("canvas"), ctx = cv.getContext("2d");
+  let vurl = null, total = 0, dg = 4;
+  const base = () => {
+    if (kind === "jpeg") { ctx.fillStyle = bg; ctx.fillRect(0, 0, cv.width, cv.height); }
+    else ctx.clearRect(0, 0, cv.width, cv.height);
+  };
+  const keep = async () => {
+    const b = await toBlob(cv, type);
+    xframes.push({name: "frame_" + String(xframes.length + 1).padStart(dg, "0") + "." + ext, blob: b});
+    xProg(xframes.length / total * 100 * 0.97, `Đã tách ${xframes.length}/${total} ảnh`);
+    await yieldUI();
+  };
+  try {
+    if (xfile.type === "image/gif" || /\.gif$/i.test(xfile.name)) {
+      if (!window.ImageDecoder) {
+        const g = parseGif(new Uint8Array(await xfile.arrayBuffer()));
+        total = g.frames.length;
+        if (!total) throw new Error("Không đọc được khung hình nào từ file GIF.");
+        dg = Math.max(4, String(total).length);
+        cv.width = g.W; cv.height = g.H;
+        const tmp = document.createElement("canvas");
+        tmp.width = g.W; tmp.height = g.H;
+        const tctx = tmp.getContext("2d");
+        let buf = new Uint8ClampedArray(g.W * g.H * 4);
+        for (const f of g.frames) {
+          if (xcancel) throw "cancel";
+          const saved = f.disp === 3 ? buf.slice() : null;
+          gifPaint(buf, g.W, g.H, f);
+          tctx.putImageData(new ImageData(buf, g.W, g.H), 0, 0);
+          base();
+          ctx.drawImage(tmp, 0, 0);
+          await keep();
+          if (f.disp === 2) gifClear(buf, g.W, g.H, f);
+          else if (f.disp === 3 && saved) buf = saved;
+        }
+      } else {
+      const dec = new ImageDecoder({data: xfile.stream(), type: "image/gif"});
+      await dec.completed;
+      total = dec.tracks.selectedTrack.frameCount;
+      dg = Math.max(4, String(total).length);
+      for (let i = 0; i < total; i++) {
+        if (xcancel) throw "cancel";
+        const {image} = await dec.decode({frameIndex: i});
+        if (i === 0) { cv.width = image.displayWidth; cv.height = image.displayHeight; }
+        base();
+        ctx.drawImage(image, 0, 0);
+        image.close();
+        await keep();
+      }
+      dec.close();
+      }
+    } else {
+      const v = document.createElement("video");
+      v.muted = true; v.preload = "auto"; v.playsInline = true;
+      vurl = URL.createObjectURL(xfile);
+      const meta = once(v, "loadedmetadata");
+      v.src = vurl;
+      await meta;
+      if (!isFinite(v.duration)) {
+        const p = once(v, "timeupdate");
+        v.currentTime = 1e101;
+        await p;
+        const s = once(v, "seeked");
+        v.currentTime = 0;
+        await s;
+      }
+      const fps = Math.min(60, Math.max(1, parseInt($("#xfps").value, 10) || 16));
+      total = Math.max(1, Math.floor(v.duration * fps));
+      dg = Math.max(4, String(total).length);
+      cv.width = v.videoWidth; cv.height = v.videoHeight;
+      for (let i = 0; i < total; i++) {
+        if (xcancel) throw "cancel";
+        const s = once(v, "seeked");
+        v.currentTime = Math.min(Math.max(0, v.duration - 0.001), (i + 0.5) / fps);
+        await s;
+        base();
+        ctx.drawImage(v, 0, 0);
+        await keep();
+      }
+    }
+    await showExtractResult(xframes, $("#xout"), xProg, $("#xpart").value, "frames", true);
+    xProg(100, `Hoàn tất sau ${((performance.now() - t00) / 1000).toFixed(1)} giây`);
+  } catch (e) {
+    if (e === "cancel") xProg(0, "Đã huỷ.");
+    else { xProg(0, "Lỗi: " + (e && e.message || e)); console.error(e); }
+  } finally {
+    if (vurl) URL.revokeObjectURL(vurl);
+    xbusy = false; $("#xstop").hidden = true; $("#xgo").disabled = !xfile;
+  }
+}
+$("#xgo").onclick = extract;
+$("#xstop").onclick = () => { xcancel = true; };
+
+/* ---------- Cắt sprite sheet ---------- */
+let sheet = null, sheetURL = null, sheetName = "sprite", cropping = false;
+const sInt = el => Math.max(1, Math.min(100, parseInt(el.value, 10) || 1));
+$("#bSheet").onclick = () => $("#sheet").click();
+$("#sheet").onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  try {
+    const bmp = await createImageBitmap(f);
+    if (sheet) sheet.close();
+    sheet = bmp;
+  } catch (err) { $("#sinfo").textContent = "Không đọc được file ảnh này."; return; }
+  sheetName = f.name.replace(/\.[^.]+$/, "") || "sprite";
+  $("#sname").textContent = f.name;
+  if (sheetURL) URL.revokeObjectURL(sheetURL);
+  sheetURL = URL.createObjectURL(f);
+  $("#simg").src = sheetURL;
+  $("#spv").hidden = false;
+  $("#sgo").disabled = false; $("#sgif").disabled = false; $("#sexp").disabled = false;
+  drawSheetGrid();
+};
+function drawSheetGrid() {
+  if (!sheet) return;
+  const c = sInt($("#scols")), r = sInt($("#srows")), ov = $("#sov");
+  ov.style.backgroundImage = "linear-gradient(to right,var(--acc) 1px,transparent 1px),linear-gradient(to bottom,var(--acc) 1px,transparent 1px)";
+  ov.style.backgroundSize = `calc(100% / ${c}) calc(100% / ${r})`;
+  $("#sinfo").textContent = `Ảnh gốc ${sheet.width}×${sheet.height}px · ${c * r} ô, mỗi ô khoảng ${Math.round(sheet.width / c * 100) / 100}×${Math.round(sheet.height / r * 100) / 100}px`;
+}
+["scols", "srows"].forEach(id => $("#" + id).oninput = drawSheetGrid);
+
+async function cropSheet(addToList) {
+  if (!sheet || cropping || busy) return [];
+  cropping = true;
+  $("#sout").hidden = true;
+  $("#sgo").disabled = true; $("#sgif").disabled = true; $("#sexp").disabled = true;
+  const c = sInt($("#scols")), r = sInt($("#srows")), W = sheet.width, H = sheet.height, total = c * r;
+  const dg = Math.max(4, String(total).length), skip = $("#sskip").checked;
+  const cv = document.createElement("canvas"), ctx = cv.getContext("2d", {willReadFrequently: true});
+  const out = [];
+  let skipped = 0;
+  try {
+    const cells = [];
+    if ($("#sorder").value === "col") { for (let x = 0; x < c; x++) for (let y = 0; y < r; y++) cells.push([x, y]); }
+    else { for (let y = 0; y < r; y++) for (let x = 0; x < c; x++) cells.push([x, y]); }
+    {
+      for (const [x, y] of cells) {
+        const sx = Math.round(x * W / c), ex = Math.round((x + 1) * W / c);
+        const sy = Math.round(y * H / r), ey = Math.round((y + 1) * H / r);
+        const w = ex - sx, h = ey - sy;
+        if (w < 1 || h < 1) continue;
+        cv.width = w; cv.height = h;
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(sheet, sx, sy, w, h, 0, 0, w, h);
+        if (skip) {
+          const d = ctx.getImageData(0, 0, w, h).data;
+          let empty = true;
+          for (let i = 3; i < d.length; i += 4) if (d[i]) { empty = false; break; }
+          if (empty) { skipped++; continue; }
+        }
+        const b = await toBlob(cv, "image/png");
+        out.push(new File([b], `${sheetName}_${String(out.length + 1).padStart(dg, "0")}.png`, {type: "image/png"}));
+        $("#sinfo").textContent = `Đang cắt ${out.length + skipped}/${total}...`;
+        await yieldUI();
+      }
+    }
+  } finally {
+    cropping = false;
+    $("#sgo").disabled = false; $("#sgif").disabled = false; $("#sexp").disabled = false;
+  }
+  if (!out.length) { $("#sinfo").textContent = "Không có khung nào để lấy (tất cả ô đều trống)."; return []; }
+  const note = `Đã cắt ${out.length} khung` + (skipped ? `, bỏ qua ${skipped} ô trống` : "");
+  if (addToList) {
+    if ($("#sclear").checked) items = [];
+    addFiles(out);
+    $("#sinfo").textContent = note + " và đưa vào danh sách ghép.";
+  } else $("#sinfo").textContent = note + ".";
+  return out;
+}
+$("#sexp").onclick = async () => {
+  const out = await cropSheet(false);
+  if (!out.length) return;
+  const note = $("#sinfo").textContent;
+  await showExtractResult(out.map(f => ({name: f.name, blob: f})), $("#sout"), (p, t) => { $("#sinfo").textContent = t; }, 100, sheetName, false);
+  $("#sinfo").textContent = note + " Chọn cách lưu bên dưới.";
+  $("#sout").scrollIntoView({behavior: "smooth", block: "nearest"});
+};
+$("#sgo").onclick = async () => {
+  if ((await cropSheet(true)).length) $("#drop").scrollIntoView({behavior: "smooth", block: "start"});
+};
+$("#sgif").onclick = async () => {
+  if (!(await cropSheet(true)).length) return;
+  $("#fmt").value = "gif";
+  $("#go").scrollIntoView({behavior: "smooth", block: "center"});
+  start();
+};
+calcInfo();
+</script>
+</body>
+</html>
