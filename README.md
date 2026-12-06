@@ -1,0 +1,2 @@
+# sprite-cropper-local
+Lucabu
